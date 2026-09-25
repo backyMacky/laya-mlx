@@ -9,6 +9,8 @@ import subprocess
 import time
 from dataclasses import asdict, dataclass
 from importlib.metadata import version
+
+from laya_mlx.agent import HAVE_MLX
 from pathlib import Path
 
 from .game import DIRECTIONS
@@ -70,7 +72,7 @@ def checkpoint_metadata(path):
         "platform": platform.platform(),
         "python": platform.python_version(),
         "versions": {
-            name: version(name)
+            name: (version(name) if name != "mlx" or HAVE_MLX else "absent (NumPy backend)")
             for name in ("mlx", "numpy", "rich", "tokenizers", "huggingface-hub")
         },
         "network": "offline",
@@ -104,12 +106,13 @@ class Decision:
 class LayaPolicy:
     def __init__(self, model=None, *, guarded=True, prompt="compact", optimize=False):
         from laya_mlx import Agent
+        from laya_mlx.agent import HAVE_MLX
 
         self.path = local_checkpoint(model)
         self.agent = Agent(
             self.path,
             dtype="float16",
-            device="gpu",
+            device="gpu" if HAVE_MLX else None,
             batch_size=3,
             compile=optimize,
             pad_to_multiple=16 if optimize else None,

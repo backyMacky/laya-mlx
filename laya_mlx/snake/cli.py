@@ -2,11 +2,8 @@
 
 import argparse
 import json
-import select
 import sys
-import termios
 import time
-import tty
 from collections import deque
 from contextlib import nullcontext
 from datetime import datetime, timezone
@@ -19,10 +16,23 @@ from .game import SnakeGame
 from .policy import LayaPolicy
 from .ui import BG, compose, layout_size
 
+try:
+    import select
+    import termios
+    import tty
+
+    _WINDOWS_KEYBOARD = False
+except ImportError:  # Windows has no termios; live keys come from msvcrt instead
+    import msvcrt
+
+    _WINDOWS_KEYBOARD = True
+
 
 class Keyboard:
     def __enter__(self):
         self.saved = None
+        if _WINDOWS_KEYBOARD:
+            return self
         if sys.stdin.isatty():
             self.fd = sys.stdin.fileno()
             self.saved = termios.tcgetattr(self.fd)
@@ -32,6 +42,14 @@ class Keyboard:
     def read(self):
         import os
 
+        if _WINDOWS_KEYBOARD:
+            if sys.stdin.isatty() and msvcrt.kbhit():
+                key = msvcrt.getwch()
+                if key in ("\x00", "\xe0"):
+                    special = msvcrt.getwch()
+                    return {"H": "\x1b[a", "P": "\x1b[b"}.get(special, "")
+                return key
+            return ""
         if self.saved and select.select([sys.stdin], [], [], 0)[0]:
             return os.read(self.fd, 128).decode(errors="ignore")
         return ""
